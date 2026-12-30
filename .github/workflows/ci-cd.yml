@@ -1,0 +1,57 @@
+name: CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cinodom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            KinoDom.slnx
+            src/**/*.csproj
+
+      - name: Restore
+        run: dotnet restore KinoDom.slnx
+
+      - name: Build
+        run: dotnet build KinoDom.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test KinoDom.slnx --configuration Release --no-build --verbosity normal
+
+      - name: Publish API
+        if: github.event_name != 'pull_request'
+        run: dotnet publish src/KinoDom.API/KinoDom.API.csproj --configuration Release --no-build --output artifacts/api
+
+      - name: Upload API artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinodom-api-${{ github.sha }}
+          path: artifacts/api
+          if-no-files-found: error
+          retention-days: 14
